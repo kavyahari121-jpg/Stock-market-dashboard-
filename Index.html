@@ -1,0 +1,70 @@
+import streamlit as st
+import yfinance as yf
+import pandas as pd
+import plotly.graph_objects as go
+
+st.set_page_config(page_title="Stock Dashboard", page_icon="📈", layout="wide")
+
+st.title("📈 Stock Market Dashboard - CODTECH")
+st.write("Live Stock Prices, Charts & Analysis")
+
+# Sidebar
+st.sidebar.header("Settings")
+stock_list = ["AAPL", "GOOGL", "TSLA", "MSFT", "AMZN", "RELIANCE.NS", "INFY.NS", "TCS.NS", "HDFCBANK.NS", "NIFTY 50"]
+symbol = st.sidebar.selectbox("Select Stock", stock_list)
+period = st.sidebar.selectbox("Select Period", ["1d", "5d", "1mo", "3mo", "6mo", "1y", "5y"], index=3)
+interval = st.sidebar.selectbox("Interval", ["1d", "1wk", "1mo"], index=0)
+
+# Fetch Data
+@st.cache_data
+def load_data(symbol, period, interval):
+    data = yf.download(symbol, period=period, interval=interval, auto_adjust=True)
+    return data
+
+data = load_data(symbol, period, interval)
+
+if data.empty:
+    st.error("No data found. Try another stock.")
+else:
+    # Latest Price
+    latest_price = float(data["Close"].iloc[-1])
+    prev_price = float(data["Close"].iloc[-2]) if len(data) > 1 else latest_price
+    change = latest_price - prev_price
+    change_pct = (change / prev_price) * 100
+
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Current Price", f"${latest_price:.2f}", f"{change:.2f} ({change_pct:.2f}%)")
+    col2.metric("High", f"${float(data['High'].max()):.2f}")
+    col3.metric("Low", f"${float(data['Low'].min()):.2f}")
+    col4.metric("Volume", f"{int(data['Volume'].iloc[-1]):,}")
+
+    # Candlestick Chart
+    st.subheader(f"{symbol} - Candlestick Chart")
+    fig = go.Figure(data=[go.Candlestick(
+        x=data.index,
+        open=data['Open'],
+        high=data['High'],
+        low=data['Low'],
+        close=data['Close'],
+        name=symbol
+    )])
+    fig.update_layout(height=500, xaxis_rangeslider_visible=False)
+    st.plotly_chart(fig, use_container_width=True)
+
+    # Line Chart
+    st.subheader("Closing Price Trend")
+    st.line_chart(data["Close"])
+
+    # Moving Averages
+    st.subheader("Technical Indicators")
+    data["MA20"] = data["Close"].rolling(20).mean()
+    data["MA50"] = data["Close"].rolling(50).mean()
+    st.line_chart(data[["Close", "MA20", "MA50"]].dropna())
+
+    # Data Table
+    st.subheader("Recent Data")
+    st.dataframe(data.tail(10), use_container_width=True)
+
+    # Download Button
+    csv = data.to_csv().encode('utf-8')
+    st.download_button("Download Data as CSV", csv, f"{symbol}_data.csv", "text/csv")
